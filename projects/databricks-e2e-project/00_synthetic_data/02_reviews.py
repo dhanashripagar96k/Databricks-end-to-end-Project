@@ -1,8 +1,6 @@
 import pandas as pd
 import random
-import requests
 import os
-import time
 from datetime import datetime, timedelta
 import json
 
