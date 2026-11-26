@@ -1,101 +1,126 @@
-from pyspark import pipelines as dp
-from pyspark.sql import functions as F
+from pyspark.sql.functions import *
 from pyspark.sql.window import Window
+from pyspark import pipelines as dp
+
 
 @dp.materialized_view(
-    name="03_gold.d_customer_360",
-    table_properties={"quality": "gold"}
+    name = "03_gold.d_customer_360",
+    table_properties = {"quality" : "gold"}
 )
-def d_customer_360():
-    df_customers = dp.read("01_bronze.customers")
-    df_restaurants = dp.read("01_bronze.restaurants")
-    df_orders = dp.read("02_silver.fact_orders")
-    df_order_items = dp.read("02_silver.fact_order_items")
-    df_reviews = dp.read("02_silver.fact_reviews")
+def customer_360():
+    df_orders = dp.read("cat_dbxproject.`02_silver`.fact_orders")
 
     df_order_stats = (
         df_orders
         .groupBy("customer_id")
         .agg(
-            F.countDistinct("order_id").alias("total_orders"),
-            F.sum("total_amount").alias("lifetime_spend"),
-            F.round(F.avg("total_amount"), 2).alias("avg_order_value"),
-            F.max("order_date").alias("last_order_date"),
+            countDistinct("order_id").alias("total_orders"),
+            sum("total_amount").alias("lifetime_spend"),
+            round(avg("total_amount"), 2).alias("avg_order_value"),
+            max("order_date").alias("last_order_date")
+        )
+        .withColumn(
+            "loyalty_tier",
+            when(col("lifetime_spend") >= 5000, "Platinum")
+            .when(col("lifetime_spend") >= 2000, "Gold")
+            .when(col("lifetime_spend") >= 1000, "Silver")
+            .otherwise("Bronze")
         )
     )
+    df_reviews = dp.read("cat_dbxproject.`02_silver`.fact_reviews")
 
     df_review_stats = (
         df_reviews
         .groupBy("customer_id")
         .agg(
-            F.countDistinct("review_id").alias("total_reviews"),
-            F.round(F.avg("rating"), 2).alias("avg_rating_given")
+            countDistinct("review_id").alias("total_reviews"),
+            round(avg("rating"), 2).alias("avg_rating_given")
         )
     )
+    
+    df_restaurants = dp.read("cat_dbxproject.`02_silver`.dim_restaurants")
 
     df_fav_restaurant = (
-        df_orders
-        .groupBy("customer_id", "restaurant_id")
-        .agg(F.countDistinct("order_id").alias("order_ct"))
-        .withColumn("rn", F.row_number().over(Window.partitionBy("customer_id").orderBy(F.desc("order_ct"))))
-        .filter(F.col("rn") == 1)
-        .join(df_restaurants, "restaurant_id", "left")
-        .select(F.col("customer_id"), F.col("name").alias("favorite_restaurant"))
+        df_orders.join(df_restaurants , on="restaurant_id")
+        .groupBy("customer_id", "name")
+        .agg(
+            count("order_id").alias("order_ct")
+        )
+        .withColumn("rn", row_number().over( Window.partitionBy("customer_id").orderBy(desc("order_ct")))
+    )
+    .filter(col("rn") == 1)
+    .drop("rn")
+    .select("customer_id", col("name").alias("restaurant_name"))
+        
     )
 
+    df_fact_order_items = dp.read("cat_dbxproject.`02_silver`.fact_order_items")
+
     df_fav_item = (
-        df_orders.join(df_order_items, "order_id", "inner")
-        .groupBy(df_orders.customer_id, df_order_items.item_name)
-        .agg(F.sum("quantity").alias("item_qty"))
-        .withColumn("rn", F.row_number().over(Window.partitionBy("customer_id").orderBy(F.desc("item_qty"))))
-        .filter(F.col("rn") == 1)
-        .select("customer_id", F.col("item_name").alias("favorite_item"))
+        df_orders.join(df_fact_order_items, on="order_id")
+        .groupBy("customer_id", "item_name")
+        .agg(
+            sum("quantity").alias("item_qty")
+        )
+        .withColumn("rnn", row_number().over( Window.partitionBy("customer_id") .orderBy(desc("item_qty"))))
+        .filter(col("rnn") == 1)
+        .select("customer_id", col("item_name").alias("favorite_item"))
+
     )
+
+    df_customers = dp.read("cat_dbxproject.`02_silver`.dim_customers")
 
     df_c360 = (
         df_customers
-        .join(df_order_stats, "customer_id", "left")
-        .join(df_review_stats, "customer_id", "left")
-        .join(df_fav_restaurant, "customer_id", "left")
-        .join(df_fav_item, "customer_id", "left")    
+        .join(df_order_stats, on="customer_id", how="left")
+        .join(df_review_stats, on="customer_id", how="left")
+        .join(df_fav_restaurant, on="customer_id", how="left")
+        .join(df_fav_item, on="customer_id", how="left")
         .select(
-            F.col("customer_id"),
-            F.col("name").alias("customer_name"),
-            F.col("email"),
-            df_customers.city,
-            F.to_date(F.col("join_date")).alias("join_date"),
+            "customer_id",
+            col("name").alias("customer_name"),
+            "email",
+            "city",
+            "join_date",
 
-            # Order Stats
-            F.coalesce(F.col("total_orders"), F.lit(0)).cast("bigint").alias("total_orders"),
-            F.coalesce(F.col("lifetime_spend"), F.lit(0)).cast("decimal(10,2)").alias("lifetime_spend"),
-            F.coalesce(F.col("avg_order_value"), F.lit(0)).cast("decimal(10,2)").alias("avg_order_value"),
-            F.col("last_order_date"),
-            
-            # Loyalty Tier
-            F.when(F.col("lifetime_spend") >= 5000, "Platinum")
-            .when(F.col("lifetime_spend") >= 2000, "Gold")
-            .when(F.col("lifetime_spend") >= 500, "Silver")
-            .otherwise("Bronze").alias("loyalty_tier"),
-            
-            # Preferences
-            F.col("favorite_restaurant"),
-            F.col("favorite_item"),
-            
-            # Review Stats
-            F.coalesce(F.col("avg_rating_given"), F.lit(0)).cast("decimal(10,2)").alias("avg_rating_given"),
-            F.coalesce(F.col("total_reviews"), F.lit(0)).cast("bigint").alias("total_reviews"),
-            
-            F.when(
-                F.col("lifetime_spend") >= 5000, 
-                True
-            ).otherwise(False).alias("is_vip"),
+            # Order stats
+            "loyalty_tier",
+            coalesce(col("total_orders"), lit(0)).alias("total_orders"),
+            coalesce(col("lifetime_spend"), lit(0))
+                .cast("decimal(10, 2)").alias("lifetime_spend"),
+            coalesce(col("avg_order_value"), lit(0))
+                .cast("decimal(10, 2)").alias("avg_order_value"),
+            "last_order_date",
 
-            # Churn risk: customer has ordered before but not in the last 90 days
-            F.when(
-                F.col("last_order_date").isNotNull()
-                & (F.datediff(F.current_date(), F.col("last_order_date")) > 90),
+            # Review stats
+            coalesce(col("avg_rating_given"), lit(0))
+                .cast("decimal(10, 2)").alias("avg_rating_given"),
+            coalesce(col("total_reviews"), lit(0))
+                .cast("bigint").alias("total_reviews"),
+
+            # Favorite metrics
+            "restaurant_name",
+            "favorite_item",
+
+            when(col("lifetime_spend") >= 5000, True)
+                .otherwise(False).alias("is_vip"),
+
+            # Churn risk: has ordered before, but not in the last 90 days
+            when(
+                col("last_order_date").isNotNull()
+                & (datediff(current_date(), col("last_order_date")) > 90),
                 True
             ).otherwise(False).alias("is_at_risk")
         )
     )
-    return df_c360
+
+    return(df_c360)
+
+
+
+
+
+
+
+
+

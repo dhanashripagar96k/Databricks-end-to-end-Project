@@ -51,6 +51,7 @@ flowchart LR
         S_FO["fact_orders"]
         S_FOI["fact_order_items"]
         S_FR["fact_reviews<br/>+ LLM sentiment & issues"]
+        S_DIM["dim_customers · dim_restaurants<br/>dim_menu_items"]
     end
 
     subgraph GOLD["03_gold (business-ready)"]
@@ -74,7 +75,9 @@ flowchart LR
     S_FO --> G_SALES & G_C360
     S_FOI --> G_C360
     S_FR --> G_C360 & G_REV
-    B_MASTER -->|customer & restaurant attributes| G_C360 & G_REV
+    B_MASTER --> S_DIM
+    S_DIM --> G_C360
+    B_MASTER --> G_REV
 
     G_SALES & G_C360 & G_REV --> DASH
 
@@ -122,6 +125,7 @@ Cleaned, typed and validated. Bad rows are **dropped by expectations** and the d
 |---|---|---|
 | `fact_orders` | 1 row / order | Derived `order_date`, `order_hour`, `day_of_week`, `is_weekend`, `item_count`; validates IDs, status, payment method, amount > 0 |
 | `fact_order_items` | 1 row / item in an order | JSON `items` array parsed and **exploded**; validates quantity, price, subtotal > 0 |
+| `dim_customers`, `dim_restaurants`, `dim_menu_items` | 1 row / entity | Master data from Azure SQL, kept in sync through CDC |
 | `fact_reviews` | 1 row / review | Each review is sent to an LLM via `ai_query()` and returns **sentiment** plus 4 issue flags with reasons (delivery, food quality, pricing, portion size) |
 
 ### Gold: `03_gold`
