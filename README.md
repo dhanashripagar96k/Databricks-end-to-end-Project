@@ -1,6 +1,6 @@
 # Restaurant Analytics Lakehouse on Azure Databricks
 
-An end-to-end data engineering project that builds a **Medallion (Bronze → Silver → Gold) Lakehouse** for a restaurant chain (*Spice Route*, 5 outlets across the UAE). It combines **real-time order streaming**, **CDC ingestion from an operational SQL database**, **declarative data-quality rules**, **LLM-powered review sentiment analysis**, and **BI dashboards**, all governed by **Unity Catalog**.
+An end-to-end data engineering project that builds a **Medallion (Bronze → Silver → Gold) Lakehouse** for a restaurant chain (*Spice Route*, 5 outlets across the UAE). It combines **real-time order streaming**, **CDC ingestion from an operational SQL database**, **declarative data-quality rules**, **LLM-powered review sentiment analysis**, and **Databricks AI/BI Dashboards**, all governed by **Unity Catalog**.
 
 ![Azure](https://img.shields.io/badge/Azure-0078D4?logo=microsoftazure&logoColor=white)
 ![Databricks](https://img.shields.io/badge/Databricks-FF3621?logo=databricks&logoColor=white)
@@ -61,7 +61,7 @@ flowchart LR
     end
 
     AI["Mosaic AI<br/>ai_query() · gpt-oss-20b"]
-    DASH["Databricks SQL<br/>Dashboards"]
+    DASH["Databricks AI/BI<br/>Dashboards"]
 
     GEN -->|JSON events| EH -->|Spark Declarative Pipeline| B_ORD
     SQLDB --> LC
@@ -77,7 +77,7 @@ flowchart LR
     S_FR --> G_C360 & G_REV
     B_MASTER --> S_DIM
     S_DIM --> G_C360
-    B_MASTER --> G_REV
+    S_DIM --> G_REV
 
     G_SALES & G_C360 & G_REV --> DASH
 
@@ -106,7 +106,7 @@ flowchart LR
 | Data quality | Pipeline **expectations** (`expect_all_or_drop`, `CONSTRAINT ... EXPECT`) |
 | AI / NLP | Databricks **Mosaic AI** `ai_query()` with `databricks-gpt-oss-20b` |
 | Governance | **Unity Catalog** (`catalog.schema.table` namespaces per layer) |
-| BI | Databricks SQL dashboards |
+| BI | Databricks AI/BI Dashboards |
 | Data generation | Python, pandas, Faker, azure-eventhub SDK |
 
 ---
@@ -156,11 +156,40 @@ Full schemas: [silver_schemas.md](projects/databricks-e2e-project/00_synthetic_d
 
 ## Dashboards
 
-**Restaurant Chain Performance:** total orders, revenue, active/unique customers, AOV, daily sales, best-selling items, order volume by day of week, a peak-hour heatmap, and revenue by order type and food category.
+Built with **Databricks AI/BI Dashboards** directly on the `03_gold` and `02_silver` tables. There is no separate BI tool and no data export. One dashboard has two pages, each filtered by date range or restaurant.
 
-**Review Insights:** review volume over time, average rating, positive/neutral/negative counts, sentiment trend, rating distribution, issue categorisation (delivery, food quality, pricing, portion size), and a recent review feed.
+### Restaurant Chain Performance
 
-See [dashboard_metrics.md](projects/databricks-e2e-project/dashboard_metrics.md).
+![Restaurant Chain Performance dashboard: KPI tiles, daily orders and AOV trend, top 10 items, orders by day of week](docs/images/dashboard-chain-performance-1.jpeg)
+*Chain Performance (1/2): headline KPIs, daily trend, best sellers and weekly order pattern (date range Jan 2025 – Sep 2026).*
+
+![Restaurant Chain Performance dashboard: day/hour heatmap, revenue by order type, revenue by food category](docs/images/dashboard-chain-performance-2.jpeg)
+*Chain Performance (2/2): when customers order, and where revenue comes from.*
+
+| KPI / visual | What it shows |
+|---|---|
+| **Total Orders** | 7.39k orders in the selected period |
+| **Total Revenue** | AED 1.32M |
+| **Active Customers** | 500 (with 436 unique ordering customers) |
+| **AOV (Average Order Value)** | AED 178.29, plotted daily alongside order count |
+| **Top 10 Selling Items** | Best sellers by quantity sold |
+| **Order Volume by Day of Week** | Weekly demand pattern (Wednesday is the peak) |
+| **Hourly Heatmap (day × hour)** | Peak ordering hours, 10:00–22:00, by weekday |
+| **Revenue by Order Type** | Dine-in vs takeaway vs delivery |
+| **Revenue by Food Category** | Share by category (Main Course ≈ 55%) |
+
+### Customer Reviews
+
+![Customer Reviews dashboard: review KPIs, sentiment trend, rating distribution, AI-detected issue counts, recent positive and negative reviews](docs/images/dashboard-customer-reviews.jpeg)
+*Customer Reviews: what customers say, classified by an LLM (`ai_query()`) inside the pipeline. Shown: 78 reviews, average rating 4.06; sentiment 58 positive / 5 neutral / 15 negative; issues flagged: 32 food quality, 9 delivery, 3 pricing, 2 portion size.*
+
+| KPI / visual | What it shows |
+|---|---|
+| **Sentiment Counts** | Positive / neutral / negative review totals, classified by the LLM in `fact_reviews` |
+| **Rating Distribution** | Number of 1★ to 5★ reviews |
+| **AI-Detected Issues** | Reviews flagged by `ai_query()` for **delivery**, **food quality**, **portion size** and **pricing**, each with a short AI-generated reason |
+
+Full metric list: [dashboard_metrics.md](projects/databricks-e2e-project/dashboard_metrics.md).
 
 ---
 
@@ -222,7 +251,7 @@ python 04_eventhub_orders.py       # sends 1 order every 3 seconds
 ```
 
 ### 5. Build dashboards
-Point Databricks SQL dashboards at the `03_gold` tables.
+Create a Databricks AI/BI Dashboard on the `03_gold` tables.
 
 ---
 

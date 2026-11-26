@@ -1,11 +1,10 @@
-from pyspark import pipelines as dp
-from pyspark.sql.types import *
 from pyspark.sql.functions import *
-
+from pyspark.sql.types import *
+from pyspark import pipelines as dp
 
 EH_NAMESPACE = spark.conf.get("eh.namespace")
-EH_NAME = spark.conf.get("eh.name")
-EH_CONN_STR = spark.conf.get("eh.connectionString")
+EH_NAME      = spark.conf.get("eh.name")
+EH_CONN_STR  = spark.conf.get("eh.connectionString")
 
 KAFKA_OPTIONS = {
     "kafka.bootstrap.servers": f"{EH_NAMESPACE}.servicebus.windows.net:9093",
@@ -16,22 +15,9 @@ KAFKA_OPTIONS = {
     "kafka.request.timeout.ms": "60000",
     "kafka.session.timeout.ms": "30000",
     "maxOffsetsPerTrigger": "50000",
-    "failOnDataLoss": "true",
+    "failOnDataLoss": "false",
     "startingOffsets": "earliest",
 }
-
-orders_schema = StructType([
-    StructField("order_id", StringType(), True),
-    StructField("timestamp", StringType(), True),
-    StructField("restaurant_id", StringType(), True),
-    StructField("customer_id", StringType(), True),
-    StructField("order_type", StringType(), True),
-    StructField("items", StringType(), True),
-    StructField("total_amount", DoubleType(), True),
-    StructField("payment_method", StringType(), True),
-    StructField("order_status", StringType(), True)
-])
-
 
 @dp.table(name="orders", table_properties={"quality": "bronze"})
 def orders():
@@ -42,21 +28,24 @@ def orders():
         .load()
     )
 
+    order_schema = StructType([
+        StructField("order_id", StringType(), True),
+        StructField("timestamp", StringType(), True),
+        StructField("restaurant_id", StringType(), True),
+        StructField("customer_id", StringType(), True),
+        StructField("order_type", StringType(), True),
+        StructField("items", StringType(), True),
+        StructField("total_amount", DoubleType(), True),
+        StructField("payment_method", StringType(), True),
+        StructField("order_status", StringType(), True),
+    ])
+
     df_parsed = (
         df_raw
-        .withColumn(
-            "key_str", 
-            col("key").cast("string")
-        )
-        .withColumn(
-            "value_str", 
-            col("value").cast("string")
-        )
-        .withColumn(
-            "data", from_json("value_str", orders_schema)
-        )
+        .withColumn("value_str", col("value").cast("string"))
+        .withColumn("data", from_json(col("value_str"), order_schema))
         .select("data.*")
         .withColumnRenamed("timestamp", "order_timestamp")
     )
-    
+
     return df_parsed

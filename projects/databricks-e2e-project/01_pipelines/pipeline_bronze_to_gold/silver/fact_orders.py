@@ -1,9 +1,8 @@
-from pyspark import pipelines as dp
-import pyspark.sql.functions as F
+from pyspark.sql.functions import *
 from pyspark.sql.types import *
+from pyspark import pipelines as dp
 
-
-@dp.table(name="02_silver.fact_orders")
+@dp.table(name="02_silver.fact_orders", table_properties={"quality": "silver"})
 @dp.expect_all_or_drop(
     {
         "valid_order_id": "order_id IS NOT NULL",
@@ -13,10 +12,11 @@ from pyspark.sql.types import *
         "valid_item_count": "item_count > 0",
         "valid_order_status": "order_status IN ('completed', 'pending', 'ready', 'delivered', 'preparing', 'confirmed')",
         "valid_payment_method": "payment_method IN ('cash', 'card', 'wallet')",
-        "valid_amount": "total_amount > 0",
+        "valid_total_amount": "total_amount > 0",
     }
 )
 def fact_orders():
+
     items_schema = ArrayType(
         StructType(
             [
@@ -32,18 +32,16 @@ def fact_orders():
 
     df_fact_orders = (
         dp.read_stream("01_bronze.orders")
-        .withColumn("order_timestamp", F.to_timestamp(F.col("order_timestamp")))
-        .withColumn("order_date", F.to_date(F.col("order_timestamp")))
-        .withColumn("order_hour", F.hour(F.col("order_timestamp")))
-        .withColumn("day_of_week", F.date_format(F.col("order_timestamp"), "EEEE"))
+        .withColumn("order_timestamp", to_timestamp(col("order_timestamp")))
+        .withColumn("order_date", to_date(col("order_timestamp")))
+        .withColumn("order_hour", hour(col("order_timestamp")))
+        .withColumn("day_of_week", date_format(col("order_timestamp"), "EEEE"))
         .withColumn(
             "is_weekend",
-            F.when(
-                F.date_format(F.col("order_timestamp"), "E").isin(["Sat", "Sun"]), True
-            ).otherwise(False),
+            when(col("day_of_week").isin(["Saturday", "Sunday"]), True).otherwise(False)
         )
-        .withColumn("items_parsed", F.from_json(F.col("items"), items_schema))
-        .withColumn("item_count", F.size(F.col("items_parsed")))
+        .withColumn("items_parsed", from_json(col("items"), items_schema))
+        .withColumn("item_count", size(col("items_parsed")))
         .select(
             "order_id",
             "order_timestamp",
@@ -55,9 +53,10 @@ def fact_orders():
             "customer_id",
             "order_type",
             "item_count",
-            F.col("total_amount").cast("decimal(10,2)").alias("total_amount"),
+            col("total_amount").cast("decimal(10,2)").alias("total_amount"),
             "payment_method",
-            "order_status"
+            "order_status",
         )
     )
+
     return df_fact_orders
