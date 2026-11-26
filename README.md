@@ -172,7 +172,7 @@ Built with **Databricks AI/BI Dashboards** directly on the `03_gold` and `02_sil
 | **Total Revenue** | AED 1.32M |
 | **Active Customers** | 500 (with 436 unique ordering customers) |
 | **AOV (Average Order Value)** | AED 178.29, plotted daily alongside order count |
-| **Top 10 Selling Items** | Best sellers by quantity sold |
+| **Top 10 Selling Items** | Best sellers ranked by **Total Qty Sold** |
 | **Order Volume by Day of Week** | Weekly demand pattern (Wednesday is the peak) |
 | **Hourly Heatmap (day × hour)** | Peak ordering hours, 10:00–22:00, by weekday |
 | **Revenue by Order Type** | Dine-in vs takeaway vs delivery |
