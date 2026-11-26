@@ -4,11 +4,11 @@ databricks pipelines list-pipelines --output json
 
 databricks pipelines update pipeline_id --json '{
   "name": "gw_ingestion_silver",
-  "catalog": "ws_dbxproject",
+  "catalog": "cat_dbxproject",
   "schema": "00_landing",
   "gateway_definition": {
     "connection_name": "conn_restaurantops",
-    "gateway_storage_catalog": "ws_dbxproject",
+    "gateway_storage_catalog": "cat_dbxproject",
     "gateway_storage_schema": "00_landing",
     "gateway_storage_name": "gw_ingestion_silver"
   },
