@@ -88,7 +88,14 @@ def d_customer_360():
             F.when(
                 F.col("lifetime_spend") >= 5000, 
                 True
-            ).otherwise(False).alias("is_vip")
+            ).otherwise(False).alias("is_vip"),
+
+            # Churn risk: customer has ordered before but not in the last 90 days
+            F.when(
+                F.col("last_order_date").isNotNull()
+                & (F.datediff(F.current_date(), F.col("last_order_date")) > 90),
+                True
+            ).otherwise(False).alias("is_at_risk")
         )
     )
     return df_c360
